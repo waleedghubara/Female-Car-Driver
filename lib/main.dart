@@ -1,5 +1,6 @@
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/gestures.dart';
 import 'package:flutter/material.dart';
 import 'package:ride_sharing_user_app/common_widgets/zoom_drawer_context_widget.dart';
@@ -67,10 +68,13 @@ Future<void> main() async {
   if (firebaseReady) {
     FirebaseMessaging.onBackgroundMessage(myBackgroundMessageHandler);
   }
-  await SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]);
+  await guardedStep(
+    () => SystemChrome.setPreferredOrientations([DeviceOrientation.portraitUp]),
+    label: 'orientation lock',
+  );
 
   await guardedStep(
-    () => FlutterDownloader.initialize(debug: true, ignoreSsl: true),
+    () => FlutterDownloader.initialize(debug: kDebugMode, ignoreSsl: false),
     label: 'downloader init',
   );
 

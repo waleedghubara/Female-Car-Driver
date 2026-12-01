@@ -1,10 +1,8 @@
-import 'dart:async';
 import 'dart:io';
 import 'package:get/get.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/sign_in_screen.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
-import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/maintainance_mode/screens/maintainance_screen.dart';
 import 'package:ride_sharing_user_app/features/out_of_zone/controllers/out_of_zone_controller.dart';
 import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
@@ -34,10 +32,9 @@ class LoginHelper {
 
     Future.delayed(const Duration(milliseconds: 800), () async {
       if (Get.find<AuthController>().isLoggedIn()) {
-        // Load service zones and check location status silently without ever
-        // prompting for Location Services or blocking app launch.
+        // Load service zones without ever prompting for Location Services or
+        // blocking app launch.
         Get.find<OutOfZoneController>().getZoneList();
-        unawaited(Get.find<LocationController>().refreshLocationStatus());
 
         try {
           final Response value =
@@ -48,11 +45,6 @@ class LoginHelper {
             if (driverId != null && driverId.isNotEmpty) {
               PusherHelper().driverTripRequestSubscribe(driverId);
             }
-
-            // Refresh live location ONLY if permission is already granted
-            // and Location Services are enabled — never prompt or block.
-            unawaited(Get.find<LocationController>()
-                .getCurrentLocation(requestPermission: false));
 
             if (notificationData != null) {
               NotificationHelper.notificationToRoute(

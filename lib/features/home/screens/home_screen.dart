@@ -100,7 +100,11 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> loadData() async{
     final RideController rideController = Get.find<RideController>();
 
-    Get.find<LocationController>().refreshLocationStatus();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (Get.isRegistered<LocationController>()) {
+        Get.find<LocationController>().refreshLocationStatus();
+      }
+    });
     Get.find<ProfileController>().getCategoryList(1);
     Get.find<ProfileController>().getProfileInfo();
     Get.find<ProfileController>().getDailyLog();

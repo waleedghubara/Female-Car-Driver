@@ -494,6 +494,7 @@ class ProfileController extends GetxController implements GetxService{
 
   Timer? _timer;
   int _routeSyncCounter = 0;
+  bool _backgroundLocationEnabled = false;
   final Location _location = Location();
   void startLocationRecord() {
     _enableBackgroundLocationSafely(true);
@@ -538,9 +539,11 @@ class ProfileController extends GetxController implements GetxService{
   }
 
   void stopLocationRecord() {
-    _enableBackgroundLocationSafely(false);
     _timer?.cancel();
     _routeSyncCounter = 0;
+    if (_backgroundLocationEnabled) {
+      _enableBackgroundLocationSafely(false);
+    }
   }
 
   Future<void> _enableBackgroundLocationSafely(bool enable) async {
@@ -550,7 +553,11 @@ class ProfileController extends GetxController implements GetxService{
         if (!granted) return;
       }
       await _location.enableBackgroundMode(enable: enable);
+      _backgroundLocationEnabled = enable;
     } catch (_) {
+      if (!enable) {
+        _backgroundLocationEnabled = false;
+      }
       // Background location mode is optional and must never throw when
       // Location Services are disabled or only "When In Use" is granted.
     }

@@ -40,9 +40,11 @@ class LocationPlatformAdapter {
 /// permission is denied or restricted, or the platform call fails/times out.
 class SafeLocation {
   static LocationPlatformAdapter adapter = const LocationPlatformAdapter();
+  static Future<LocationAccessStatus>? _inFlightStatusCheck;
 
   static void resetAdapter() {
     adapter = const LocationPlatformAdapter();
+    _inFlightStatusCheck = null;
   }
 
   static LocationAccessStatus _mapPermission(LocationPermission permission) {
@@ -60,9 +62,23 @@ class SafeLocation {
   }
 
   /// Checks Location Services + permission status WITHOUT prompting the user.
-  static Future<LocationAccessStatus> checkStatus() async {
+  /// Concurrent calls share the same in-flight check and are bounded by a
+  /// timeout so native CoreLocation channels can never race or stall startup.
+  static Future<LocationAccessStatus> checkStatus() {
+    final Future<LocationAccessStatus>? active = _inFlightStatusCheck;
+    if (active != null) return active;
+
+    final Future<LocationAccessStatus> future = _checkStatusOnce().whenComplete(() {
+      _inFlightStatusCheck = null;
+    });
+    _inFlightStatusCheck = future;
+    return future;
+  }
+
+  static Future<LocationAccessStatus> _checkStatusOnce() async {
     try {
-      if (!await adapter.isLocationServiceEnabled()) {
+      final bool enabled = await adapter.isLocationServiceEnabled();
+      if (!enabled) {
         return LocationAccessStatus.serviceDisabled;
       }
       final LocationPermission permission = await adapter.checkPermission();
