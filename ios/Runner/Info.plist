@@ -40,11 +40,11 @@
     <key>NSCameraUsageDescription</key>
     <string>Female Captain needs camera access so you can take a photo for your profile picture and documents.</string>
     <key>NSLocationAlwaysAndWhenInUseUsageDescription</key>
-    <string>Female Captain uses your location to show you nearby ride requests, calculate the distance to the customer, and navigate during trips.</string>
+    <string>Female Captain optionally uses your location during active trips and while online to show nearby ride requests, calculate pickup distance, and update trip progress. You can also select your working area manually without enabling location access.</string>
     <key>NSLocationAlwaysUsageDescription</key>
-    <string>Female Captain uses your location to show you nearby ride requests, calculate the distance to the customer, and navigate during trips.</string>
+    <string>Female Captain optionally uses your location during active trips and while online to show nearby ride requests, calculate pickup distance, and update trip progress. You can also select your working area manually without enabling location access.</string>
     <key>NSLocationWhenInUseUsageDescription</key>
-    <string>Female Captain uses your location to show you nearby ride requests, calculate the distance to the customer, and navigate during trips.</string>
+    <string>Female Captain optionally uses your location while using the app to show nearby ride requests, calculate pickup distance, and assist with trip navigation. You can also select your working area manually without enabling location access.</string>
     <key>NSPhotoLibraryUsageDescription</key>
     <string>Female Captain needs photo library access so you can choose a photo for your profile picture and documents.</string>
     <key>UIApplicationSupportsIndirectInputEvents</key>
@@ -66,6 +66,13 @@
     <key>UISupportedInterfaceOrientations</key>
     <array>
       <string>UIInterfaceOrientationPortrait</string>
+    </array>
+    <key>UISupportedInterfaceOrientations~ipad</key>
+    <array>
+      <string>UIInterfaceOrientationPortrait</string>
+      <string>UIInterfaceOrientationPortraitUpsideDown</string>
+      <string>UIInterfaceOrientationLandscapeLeft</string>
+      <string>UIInterfaceOrientationLandscapeRight</string>
     </array>
     <key>UIViewControllerBasedStatusBarAppearance</key>
     <false/>

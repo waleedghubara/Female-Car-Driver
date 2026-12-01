@@ -27,23 +27,57 @@ class LocationRepository implements LocationRepositoryInterface{
 
   @override
   Future<Response> getAddressFromGeocode(LatLng? latLng) async {
-    return await apiClient.getData('${AppConstants.geoCodeURI}?lat=${latLng!.latitude}&lng=${latLng.longitude}');
+    if (latLng == null) {
+      return const Response(statusCode: 400, statusText: 'Missing coordinates');
+    }
+    return await apiClient.getData('${AppConstants.geoCodeURI}?lat=${latLng.latitude}&lng=${latLng.longitude}');
   }
 
   @override
   Future<Response> searchLocation(String text) async {
-    return await apiClient.getData('${AppConstants.searchLocationUri}?search_text=$text');
+    return await apiClient.getData('${AppConstants.searchLocationUri}?search_text=${Uri.encodeQueryComponent(text)}');
+  }
+
+  @override
+  Future<Response> getPlaceDetails(String placeId) async {
+    return await apiClient.getData('${AppConstants.placeDetailsUri}?placeid=${Uri.encodeQueryComponent(placeId)}');
   }
 
 
   @override
   Future<Response> storeLastLocationApi(String lat, String lng, String zoneID) async {
+    final String userId = Get.isRegistered<ProfileController>()
+        ? (Get.find<ProfileController>().profileInfo?.id ?? '')
+        : '';
     return await apiClient.postData(AppConstants.storeLastLocationAPI,
-        {"user_id": "${Get.find<ProfileController>().profileInfo?.id}",
+        {"user_id": userId,
           "type": "driver",
           "latitude": lat,
           "longitude": lng,
           "zone_id": zoneID});
+  }
+
+  @override
+  Future<void> saveManualLocation(double lat, double lng, String address) async {
+    await sharedPreferences.setDouble(AppConstants.manualLocationLat, lat);
+    await sharedPreferences.setDouble(AppConstants.manualLocationLng, lng);
+    await sharedPreferences.setString(AppConstants.manualLocationAddress, address);
+  }
+
+  @override
+  ({double lat, double lng, String address})? getSavedManualLocation() {
+    final double? lat = sharedPreferences.getDouble(AppConstants.manualLocationLat);
+    final double? lng = sharedPreferences.getDouble(AppConstants.manualLocationLng);
+    if (lat == null || lng == null || (lat == 0 && lng == 0)) return null;
+    final String address = sharedPreferences.getString(AppConstants.manualLocationAddress) ?? '';
+    return (lat: lat, lng: lng, address: address);
+  }
+
+  @override
+  Future<void> clearManualLocation() async {
+    await sharedPreferences.remove(AppConstants.manualLocationLat);
+    await sharedPreferences.remove(AppConstants.manualLocationLng);
+    await sharedPreferences.remove(AppConstants.manualLocationAddress);
   }
 
   @override

@@ -1,18 +1,20 @@
 import 'package:flutter/material.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
+import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/ride/domain/models/trip_details_model.dart';
 import 'package:ride_sharing_user_app/helper/date_converter.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
+import 'package:ride_sharing_user_app/helper/safe_location.dart';
 import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/ride_route_preview_card.dart';
 import 'package:ride_sharing_user_app/helper/pickup_distance_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
 
-/// Shows the distance between the captain's current location and the
-/// customer's pickup location, with an "eye" button that opens both
-/// locations (captain -> customer) on the map.
+/// Shows the distance between the captain's current location (or manually
+/// selected working location when GPS is off) and the customer's pickup
+/// location, with an "eye" button that opens both locations on the map.
 class CaptainToPickupDistanceWidget extends StatefulWidget {
   final TripDetail rideRequest;
   const CaptainToPickupDistanceWidget({super.key, required this.rideRequest});
@@ -22,7 +24,7 @@ class CaptainToPickupDistanceWidget extends StatefulWidget {
 }
 
 class _CaptainToPickupDistanceWidgetState extends State<CaptainToPickupDistanceWidget> {
-  Position? _captain;
+  LatLng? _captain;
 
   @override
   void initState() {
@@ -32,18 +34,24 @@ class _CaptainToPickupDistanceWidgetState extends State<CaptainToPickupDistanceW
 
   Future<void> _loadCaptainLocation() async {
     try {
-      Position? position = await Geolocator.getLastKnownPosition();
-      if (mounted && position != null) {
-        setState(() => _captain = position);
+      // First check if a manual or cached active location already exists.
+      if (Get.isRegistered<LocationController>()) {
+        final active = Get.find<LocationController>().activeCoordinates;
+        if (mounted && active != null) {
+          setState(() => _captain = LatLng(active.latitude, active.longitude));
+        }
       }
-      position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 8)),
+
+      // Silently read live GPS ONLY if permission is granted & service enabled.
+      final Position? position = await SafeLocation.currentPosition(
+        accuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 6),
       );
-      if (mounted) {
-        setState(() => _captain = position);
+      if (mounted && position != null) {
+        setState(() => _captain = LatLng(position.latitude, position.longitude));
       }
     } catch (_) {
-      // Keep whatever we have (last known) or fall back to the estimated distance.
+      // Keep whatever we have (manual / last known) or fall back to estimated distance.
     }
   }
 

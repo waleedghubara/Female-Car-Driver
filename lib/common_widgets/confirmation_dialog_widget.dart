@@ -46,9 +46,43 @@ class ConfirmationDialogWidget extends StatelessWidget {
                   child: Text(description, style: textMedium.copyWith(fontSize: Dimensions.fontSizeLarge), textAlign: TextAlign.center)),
                 const SizedBox(height: Dimensions.paddingSizeLarge),
 
-                fromOpenLocation? ButtonWidget(buttonText: 'open_setting'.tr,
-                  onPressed: () =>  onYesPressed(),
-                  radius: Dimensions.radiusSmall, height: 40):
+                fromOpenLocation
+                    ? Row(children: [
+                        Expanded(
+                          child: TextButton(
+                            onPressed: () =>
+                                onNoPressed != null ? onNoPressed!() : Get.back(),
+                            style: TextButton.styleFrom(
+                              backgroundColor: Theme.of(context)
+                                  .disabledColor
+                                  .withValues(alpha: 0.3),
+                              minimumSize: const Size(Dimensions.webMaxWidth, 40),
+                              padding: EdgeInsets.zero,
+                              shape: RoundedRectangleBorder(
+                                borderRadius:
+                                    BorderRadius.circular(Dimensions.radiusSmall),
+                              ),
+                            ),
+                            child: Text(
+                              'not_now'.tr,
+                              textAlign: TextAlign.center,
+                              style: textBold.copyWith(
+                                color: Theme.of(context).textTheme.bodyMedium!.color,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: Dimensions.paddingSizeLarge),
+                        Expanded(
+                          child: ButtonWidget(
+                            buttonText: 'open_setting'.tr,
+                            onPressed: () => onYesPressed(),
+                            radius: Dimensions.radiusSmall,
+                            height: 40,
+                          ),
+                        ),
+                      ])
+                    :
 
                 loading? SpinKitCircle(color: Theme.of(context).primaryColor, size: 40.0):
                 Row(children: [Expanded(child: TextButton(

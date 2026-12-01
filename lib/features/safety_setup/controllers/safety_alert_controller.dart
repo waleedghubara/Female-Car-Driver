@@ -96,7 +96,7 @@ class SafetyAlertController extends GetxController implements GetxService {
       }
     }
 
-    LatLng? latLng = await Get.find<LocationController>().getCurrentPosition();
+    LatLng? latLng = await Get.find<LocationController>().getCurrentPosition(requestPermission: false);
 
     Response response = await safetyAlertServiceInterface.storeSafetyAlert(
         Get.find<RideController>().tripDetail?.id ?? Get.find<RideController>().ongoingTrip?[0].id ?? '',
@@ -140,7 +140,7 @@ class SafetyAlertController extends GetxController implements GetxService {
   void marAsSolveSafetyAlert() async{
     isLoading = true;
     update();
-    LatLng? latLng = await Get.find<LocationController>().getCurrentPosition();
+    LatLng? latLng = await Get.find<LocationController>().getCurrentPosition(requestPermission: false);
 
     Response response = await safetyAlertServiceInterface.marAsSolveSafetyAlert(
         Get.find<RideController>().tripDetail?.id ?? Get.find<RideController>().ongoingTrip?[0].id ?? '',

@@ -7,5 +7,9 @@ abstract class LocationRepositoryInterface implements RepositoryInterface{
   Future<bool?> saveUserZoneId(String zoneId);
   Future<Response> getAddressFromGeocode(LatLng? latLng);
   Future<Response> searchLocation(String text);
+  Future<Response> getPlaceDetails(String placeId);
   Future<Response> storeLastLocationApi(String lat, String lng, String zoneID);
+  Future<void> saveManualLocation(double lat, double lng, String address);
+  ({double lat, double lng, String address})? getSavedManualLocation();
+  Future<void> clearManualLocation();
 }

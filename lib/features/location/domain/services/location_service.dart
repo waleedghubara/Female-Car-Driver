@@ -29,8 +29,28 @@ class LocationService implements LocationServiceInterface{
   }
 
   @override
+  Future getPlaceDetails(String placeId) {
+    return locationRepositoryInterface.getPlaceDetails(placeId);
+  }
+
+  @override
   Future storeLastLocationApi(String lat, String lng, String zoneID) {
     return locationRepositoryInterface.storeLastLocationApi(lat, lng, zoneID);
+  }
+
+  @override
+  Future<void> saveManualLocation(double lat, double lng, String address) {
+    return locationRepositoryInterface.saveManualLocation(lat, lng, address);
+  }
+
+  @override
+  ({double lat, double lng, String address})? getSavedManualLocation() {
+    return locationRepositoryInterface.getSavedManualLocation();
+  }
+
+  @override
+  Future<void> clearManualLocation() {
+    return locationRepositoryInterface.clearManualLocation();
   }
 
 

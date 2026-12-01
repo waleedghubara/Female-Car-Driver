@@ -19,12 +19,15 @@ import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
+import 'package:ride_sharing_user_app/features/location/screens/manual_location_picker_screen.dart';
+import 'package:ride_sharing_user_app/features/location/widgets/location_permission_prompt_sheet.dart';
 import 'package:ride_sharing_user_app/features/map/controllers/map_controller.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/custom_icon_card_widget.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/driver_header_info_widget.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/expendale_bottom_sheet_widget.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/features/ride/screens/ride_request_list_screen.dart';
+import 'package:ride_sharing_user_app/helper/safe_location.dart';
 
 class MapScreen extends StatefulWidget {
   final String fromScreen;
@@ -59,9 +62,11 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     super.didChangeAppLifecycleState(state);
-    if (state == AppLifecycleState.resumed &&
-        Get.find<RiderMapController>().currentRideState != RideState.initial) {
-      _setMapCurrentRoutes();
+    if (state == AppLifecycleState.resumed) {
+      Get.find<LocationController>().refreshLocationStatus();
+      if (Get.find<RiderMapController>().currentRideState != RideState.initial) {
+        _setMapCurrentRoutes();
+      }
     }
   }
 
@@ -104,29 +109,55 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
 
   void getCurrentLocation() async {
     try {
+      final LocationController locController = Get.find<LocationController>();
+      final LocationAccessStatus status =
+          await locController.refreshLocationStatus();
+      if (status != LocationAccessStatus.granted) {
+        // Location Services off or permission denied: do not prompt
+        // automatically or throw. Keep manual location (if selected) active.
+        return;
+      }
+
       Uint8List imageData = await getMarker();
-      var location = await Geolocator.getCurrentPosition();
-      if (!mounted) return;
+      final Position? location = await SafeLocation.currentPosition(
+        accuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 6),
+      );
+      if (!mounted || location == null) return;
       updateMarkerAndCircle(location, imageData);
       if (_locationSubscription != null) {
         _locationSubscription!.cancel();
       }
 
       _locationSubscription =
-          Geolocator.getPositionStream().listen((newLocalData) {
-        if (_controller != null) {
-          _controller!.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-              bearing: 192.8334901395799,
-              target: LatLng(newLocalData.latitude, newLocalData.longitude),
-              tilt: 0,
-              zoom: 16)));
-          updateMarkerAndCircle(newLocalData, imageData);
-        }
-      });
+          SafeLocation.adapter.getPositionStream().listen(
+        (newLocalData) {
+          if (_controller != null) {
+            _controller!.moveCamera(CameraUpdate.newCameraPosition(
+                CameraPosition(
+                    bearing: 192.8334901395799,
+                    target:
+                        LatLng(newLocalData.latitude, newLocalData.longitude),
+                    tilt: 0,
+                    zoom: 16)));
+            updateMarkerAndCircle(newLocalData, imageData);
+          }
+        },
+        onError: (_) {
+          _locationSubscription?.cancel();
+          _locationSubscription = null;
+          if (mounted) {
+            Get.find<LocationController>().refreshLocationStatus();
+          }
+        },
+        cancelOnError: true,
+      );
     } on PlatformException catch (e) {
       if (e.code == 'PERMISSION_DENIED') {
         debugPrint("Permission Denied");
       }
+    } catch (_) {
+      // Never crash map screen when GPS is unavailable.
     }
   }
 
@@ -216,6 +247,88 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                       onTap: () => Get.to(const ProfileScreen()),
                       child: const DriverHeaderInfoWidget(),
                     ),
+                    GetBuilder<LocationController>(
+                        builder: (locationController) {
+                      if (locationController.accessStatus ==
+                          LocationAccessStatus.granted) {
+                        return const SizedBox.shrink();
+                      }
+                      final bool hasManual =
+                          locationController.hasManualLocation;
+                      return Positioned(
+                        top: GetPlatform.isIOS ? 128 : 104,
+                        left: Dimensions.paddingSizeDefault,
+                        right: Dimensions.paddingSizeDefault,
+                        child: Material(
+                          elevation: 3,
+                          borderRadius:
+                              BorderRadius.circular(Dimensions.radiusDefault),
+                          color: Theme.of(context).cardColor,
+                          child: InkWell(
+                            key: const Key('map_manual_location_banner'),
+                            borderRadius: BorderRadius.circular(
+                                Dimensions.radiusDefault),
+                            onTap: () async {
+                              final dynamic selected = await Get.to(
+                                () => const ManualLocationPickerScreen(
+                                    navigateToDashboard: false),
+                              );
+                              if (selected == true &&
+                                  locationController.activeCoordinates !=
+                                      null) {
+                                _mapController?.moveCamera(
+                                  CameraUpdate.newCameraPosition(
+                                    CameraPosition(
+                                      target: locationController
+                                          .activeCoordinates!,
+                                      zoom: 15,
+                                    ),
+                                  ),
+                                );
+                              }
+                            },
+                            child: Padding(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: Dimensions.paddingSizeDefault,
+                                vertical: Dimensions.paddingSizeSmall,
+                              ),
+                              child: Row(
+                                children: [
+                                  Icon(
+                                    hasManual
+                                        ? Icons.edit_location_alt_outlined
+                                        : Icons.location_off_outlined,
+                                    size: 18,
+                                    color: Theme.of(context).primaryColor,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      hasManual
+                                          ? '${'manual_location_active'.tr}: ${locationController.manualAddress.isNotEmpty ? locationController.manualAddress : 'selected_area'.tr}'
+                                          : 'gps_off_select_location_banner'.tr,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textMedium.copyWith(
+                                        fontSize: Dimensions.fontSizeExtraSmall,
+                                      ),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 6),
+                                  Text(
+                                    hasManual ? 'change'.tr : 'set_location'.tr,
+                                    style: textBold.copyWith(
+                                      fontSize: Dimensions.fontSizeExtraSmall,
+                                      color: Theme.of(context).primaryColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      );
+                    }),
                     Positioned(
                         bottom: Get.width * 0.87,
                         right: 0,
@@ -250,9 +363,42 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                               title: '',
                               icon: Images.currentLocation,
                               onTap: () async {
-                                await locationController.getCurrentLocation(
+                                final LocationAccessStatus status =
+                                    await locationController
+                                        .refreshLocationStatus();
+                                if (status == LocationAccessStatus.granted) {
+                                  await locationController.getCurrentLocation(
                                     mapController: _mapController,
-                                    isAnimate: false);
+                                    isAnimate: true,
+                                    requestPermission: false,
+                                  );
+                                } else {
+                                  await LocationPermissionPromptSheet.show(
+                                    status: status,
+                                    onGpsGranted: () async {
+                                      await locationController
+                                          .getCurrentLocation(
+                                        mapController: _mapController,
+                                        isAnimate: true,
+                                        requestPermission: false,
+                                      );
+                                    },
+                                    onManualSelected: () {
+                                      final LatLng? target = locationController
+                                          .activeCoordinates;
+                                      if (target != null) {
+                                        _mapController?.moveCamera(
+                                          CameraUpdate.newCameraPosition(
+                                            CameraPosition(
+                                              target: target,
+                                              zoom: 15,
+                                            ),
+                                          ),
+                                        );
+                                      }
+                                    },
+                                  );
+                                }
                               },
                             );
                           }),

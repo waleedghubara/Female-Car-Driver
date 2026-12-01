@@ -24,7 +24,6 @@ import 'package:ride_sharing_user_app/features/auth/widgets/approve_dialog_widge
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/reset_password_screen.dart';
 import 'package:ride_sharing_user_app/features/auth/screens/verification_screen.dart';
-import 'package:ride_sharing_user_app/features/location/screens/access_location_screen.dart';
 import 'package:ride_sharing_user_app/features/profile/controllers/profile_controller.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
@@ -756,12 +755,15 @@ class AuthSideEffects {
       Get.to(() => VerificationScreen(countryCode: countryCode, number: number, form: form));
   void openResetPassword(String phoneNumber) => Get.to(() => ResetPasswordScreen(phoneNumber: phoneNumber));
   void openHome({required bool zoneMissing, required dynamic profileBody}) {
-    if (zoneMissing) {
-      Get.offAll(() => const AccessLocationScreen());
-    } else {
-      Get.offAll(() => const DashboardScreen());
+    // Never block login behind a mandatory location permission gate.
+    // Drivers can enter the dashboard immediately and enable GPS or select
+    // their working area manually whenever they choose.
+    Get.offAll(() => const DashboardScreen());
+    final dynamic data = profileBody is Map ? profileBody['data'] : null;
+    final String? driverId = data is Map ? data['id']?.toString() : null;
+    if (driverId != null && driverId.isNotEmpty) {
+      PusherHelper().driverTripRequestSubscribe(driverId);
     }
-    PusherHelper().driverTripRequestSubscribe(profileBody['data']['id']);
   }
 
   void showSignUpApproveDialog() {

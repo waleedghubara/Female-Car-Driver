@@ -3,8 +3,11 @@ import 'package:flutter_switch/flutter_switch.dart';
 import 'package:get/get.dart';
 import 'package:just_the_tooltip/just_the_tooltip.dart';
 import 'package:ride_sharing_user_app/common_widgets/confirmation_bottomsheet_widget.dart';
+import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
+import 'package:ride_sharing_user_app/features/location/widgets/location_permission_prompt_sheet.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
+import 'package:ride_sharing_user_app/helper/safe_location.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
 import 'package:ride_sharing_user_app/util/styles.dart';
@@ -155,12 +158,28 @@ class _ProfileStatusCardWidgetState extends State<ProfileStatusCardWidget> {
                     ));
 
                   }else{
-                    Get.dialog(const LoaderWidget(), barrierDismissible: false);
-                    await widget.profileController.profileOnlineOffline(val).then((value){
-                      if(value.statusCode == 200){
-                        Get.back();
-                      }
-                    });
+                    Future<void> goOnline() async {
+                      Get.dialog(const LoaderWidget(), barrierDismissible: false);
+                      await widget.profileController.profileOnlineOffline(val).then((value){
+                        if(value.statusCode == 200){
+                          Get.back();
+                        }
+                      });
+                    }
+
+                    final LocationController loc = Get.find<LocationController>();
+                    final LocationAccessStatus status = await loc.refreshLocationStatus();
+                    if (status == LocationAccessStatus.granted || loc.hasManualLocation) {
+                      await goOnline();
+                    } else {
+                      await LocationPermissionPromptSheet.show(
+                        status: status,
+                        continueLabel: 'go_online_anyway'.tr,
+                        onGpsGranted: goOnline,
+                        onManualSelected: goOnline,
+                        onContinueWithoutLocation: goOnline,
+                      );
+                    }
                   }
                 }
 

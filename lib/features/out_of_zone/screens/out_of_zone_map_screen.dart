@@ -7,6 +7,7 @@ import 'package:get/get.dart';
 import 'package:ride_sharing_user_app/map/app_map.dart';
 import 'package:ride_sharing_user_app/common_widgets/app_bar_widget.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
+import 'package:ride_sharing_user_app/features/location/screens/manual_location_picker_screen.dart';
 import 'package:ride_sharing_user_app/features/map/controllers/map_controller.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/custom_icon_card_widget.dart';
 import 'package:ride_sharing_user_app/features/out_of_zone/controllers/out_of_zone_controller.dart';
@@ -60,9 +61,21 @@ class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
         ]
     ));
 
-    // Permission denied / location off: show the zone without a marker instead of crashing.
+    // Permission denied / location off: use manual location if selected, or
+    // show the service zone polygon without a GPS marker instead of crashing.
     location = await SafeLocation.currentPosition();
+    final LatLng? fallbackManual = Get.isRegistered<LocationController>()
+        ? Get.find<LocationController>().manualLocation
+        : null;
     if (location == null) {
+      if (fallbackManual != null) {
+        byteData = await assetBundle.load(Images.carTop);
+        _markers.add(Marker(
+          markerId: const MarkerId('marker id'),
+          position: fallbackManual,
+          icon: BitmapDescriptor.bytes(byteData!.buffer.asUint8List(), width: 70),
+        ));
+      }
       if (mounted) setState(() {});
       return;
     }
@@ -187,9 +200,15 @@ class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
                   iconColor: Theme.of(context).primaryColor,
                   title: '', icon: Images.currentLocation,
                   onTap: () async {
-                   if (location == null) return;
+                   final LatLng? target = location != null
+                       ? LatLng(location!.latitude, location!.longitude)
+                       : locationController.activeCoordinates;
+                   if (target == null) {
+                     await Get.to(() => const ManualLocationPickerScreen(navigateToDashboard: false));
+                     return;
+                   }
                    _mapController?.moveCamera(CameraUpdate.newCameraPosition(CameraPosition(
-                     target: LatLng(location!.latitude, location!.longitude),
+                     target: target,
                      zoom: 12,
                    )));
                   },

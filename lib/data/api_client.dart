@@ -35,7 +35,7 @@ class ApiClient extends GetxService {
       sharedPreferences.getString(AppConstants.languageCode) ?? '',
       '0',
       '0',
-      '',
+      sharedPreferences.getString(AppConstants.zoneId) ?? '',
     );
   }
 

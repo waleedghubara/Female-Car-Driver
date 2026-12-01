@@ -2,6 +2,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_switch/flutter_switch.dart';
 import 'package:get/get.dart';
 import 'package:ride_sharing_user_app/common_widgets/custom_asset_image_widget.dart';
+import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
+import 'package:ride_sharing_user_app/features/location/screens/manual_location_picker_screen.dart';
 import 'package:ride_sharing_user_app/features/setting/widgets/language_select_bottomsheet.dart';
 import 'package:ride_sharing_user_app/localization/localization_controller.dart';
 import 'package:ride_sharing_user_app/theme/theme_controller.dart';
@@ -116,6 +118,65 @@ class _SettingScreenState extends State<SettingScreen> {
                   })
                 ]),
               ),
+              const SizedBox(height: Dimensions.paddingSize),
+
+              GetBuilder<LocationController>(builder: (locationController) {
+                final String subtitle = locationController.hasManualLocation &&
+                        locationController.manualAddress.isNotEmpty
+                    ? locationController.manualAddress
+                    : 'select_location_manually'.tr;
+                return InkWell(
+                  key: const Key('setting_working_location_tile'),
+                  onTap: () => Get.to(() => const ManualLocationPickerScreen(navigateToDashboard: false)),
+                  child: Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: Dimensions.paddingSizeDefault,
+                      vertical: Dimensions.paddingSize,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(Dimensions.paddingSize),
+                      border: Border.all(color: Theme.of(context).hintColor, width: .5),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      children: [
+                        Expanded(
+                          child: Row(
+                            children: [
+                              Icon(Icons.edit_location_alt_outlined, color: Theme.of(context).primaryColor),
+                              const SizedBox(width: Dimensions.paddingSizeLarge),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Text(
+                                      'working_location'.tr,
+                                      style: textRegular.copyWith(
+                                        fontSize: Dimensions.fontSizeLarge,
+                                        color: Theme.of(context).textTheme.bodyMedium!.color,
+                                      ),
+                                    ),
+                                    Text(
+                                      subtitle,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: textRegular.copyWith(
+                                        fontSize: Dimensions.fontSizeExtraSmall,
+                                        color: Theme.of(context).hintColor,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        Icon(Icons.arrow_forward_ios_outlined, size: Dimensions.fontSizeLarge),
+                      ],
+                    ),
+                  ),
+                );
+              }),
             ]),
           );
         }),

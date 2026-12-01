@@ -2,11 +2,9 @@ import 'dart:async';
 import 'dart:io';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
-import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:intl/intl.dart';
 import 'package:location/location.dart';
-import 'package:permission_handler/permission_handler.dart';
 import 'package:ride_sharing_user_app/data/api_checker.dart';
 import 'package:ride_sharing_user_app/data/api_client.dart';
 import 'package:ride_sharing_user_app/features/dashboard/screens/dashboard_screen.dart';
@@ -15,7 +13,7 @@ import 'package:ride_sharing_user_app/features/profile/domain/models/level_model
 import 'package:ride_sharing_user_app/features/profile/domain/services/profile_service_interface.dart';
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
-import 'package:ride_sharing_user_app/util/images.dart';
+import 'package:ride_sharing_user_app/helper/safe_location.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
 import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
 import 'package:ride_sharing_user_app/features/profile/domain/models/categoty_model.dart';
@@ -25,7 +23,6 @@ import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_bra
 import 'package:ride_sharing_user_app/features/profile/domain/models/vehicle_body.dart';
 import 'package:ride_sharing_user_app/features/ride/controllers/ride_controller.dart';
 import 'package:ride_sharing_user_app/common_widgets/config.dart';
-import 'package:ride_sharing_user_app/common_widgets/confirmation_dialog_widget.dart';
 
 class ProfileController extends GetxController implements GetxService{
   final ProfileServiceInterface profileServiceInterface;
@@ -115,19 +112,14 @@ class ProfileController extends GetxController implements GetxService{
       isOnline = profileInfo?.details?.isOnline ?? '0';
       oldDocuments = profileInfo?.documents;
       if (isOnline == "1") {
-        LocationPermission permission = await Geolocator.checkPermission();
-        if(permission == LocationPermission.denied || permission == LocationPermission.deniedForever
-            || (GetPlatform.isIOS ? false : permission == LocationPermission.whileInUse)) {
-          Get.dialog(ConfirmationDialogWidget(
-            icon: Images.location,
-            description: 'this_app_collects_location_data'.tr,
-            onYesPressed: () {
-              Get.back();
-              _checkPermission(() => startLocationRecord());
-            },
-          ), barrierDismissible: false);
-        }else {
+        // Start silent live GPS recording ONLY when Location Services are
+        // enabled and permission is already granted. Never force a permission
+        // prompt or blocking Settings dialog during startup or profile fetch.
+        final bool canTrackGps = await SafeLocation.isGrantedAndEnabled();
+        if (canTrackGps) {
           startLocationRecord();
+        } else {
+          stopLocationRecord();
         }
       } else {
         stopLocationRecord();
@@ -184,8 +176,13 @@ class ProfileController extends GetxController implements GetxService{
     if(response!.statusCode == 200){
       if(isOnline == "0"){
         isOnline = "1";
+        final bool canTrack = await SafeLocation.isGrantedAndEnabled();
+        if (canTrack) {
+          startLocationRecord();
+        }
       }else if(isOnline == "1"){
         isOnline = "0";
+        stopLocationRecord();
       }
     }else{
       Get.back();
@@ -499,10 +496,21 @@ class ProfileController extends GetxController implements GetxService{
   int _routeSyncCounter = 0;
   final Location _location = Location();
   void startLocationRecord() {
-    _location.enableBackgroundMode(enable: true);
+    _enableBackgroundLocationSafely(true);
     _timer?.cancel();
     _routeSyncCounter = 0;
-    _timer = Timer.periodic(const Duration(seconds: 10), (timer) {
+    _timer = Timer.periodic(const Duration(seconds: 10), (timer) async {
+      final bool hasGps = await SafeLocation.isGrantedAndEnabled();
+      if (!hasGps) {
+        // Permission was revoked or Location Services disabled while running:
+        // stop periodic GPS polling cleanly instead of prompting or crashing.
+        stopLocationRecord();
+        if (Get.isRegistered<LocationController>()) {
+          Get.find<LocationController>().refreshLocationStatus();
+        }
+        return;
+      }
+
       List<String> status = ['accepted', 'ongoing'];
       final rideController = Get.find<RideController>();
       final isStateActive = status.contains(Get.find<RiderMapController>().currentRideState.name);
@@ -524,40 +532,28 @@ class ProfileController extends GetxController implements GetxService{
       } else {
         _routeSyncCounter = 0;
       }
-      Get.find<LocationController>().getCurrentLocation(callZone: false);
+      Get.find<LocationController>()
+          .getCurrentLocation(callZone: false, requestPermission: false);
     });
   }
 
   void stopLocationRecord() {
-    _location.enableBackgroundMode(enable: false);
+    _enableBackgroundLocationSafely(false);
     _timer?.cancel();
     _routeSyncCounter = 0;
   }
 
-  void _checkPermission(Function callback) async {
-    LocationPermission permission = await Geolocator.requestPermission();
-    permission = await Geolocator.checkPermission();
-    if(permission == LocationPermission.denied
-        || (GetPlatform.isIOS ? false : permission == LocationPermission.whileInUse)) {
-      Get.dialog(ConfirmationDialogWidget(description: 'you_denied'.tr, onYesPressed: () async {
-        Get.back();
-        await Geolocator.requestPermission();
-        _checkPermission(callback);
-      }, icon: Images.logo,), barrierDismissible: false);
-    }else if(permission == LocationPermission.deniedForever) {
-      Get.dialog(ConfirmationDialogWidget(description: 'you_denied_forever'.tr, onYesPressed: () async {
-        Get.back();
-        await Geolocator.openAppSettings();
-        _checkPermission(callback);
-      }, icon: Images.logo,), barrierDismissible: false);
-    }else {
-      callback();
-    }
-    await Permission.notification.isDenied.then((value) {
-      if (value) {
-        Permission.notification.request();
+  Future<void> _enableBackgroundLocationSafely(bool enable) async {
+    try {
+      if (enable) {
+        final bool granted = await SafeLocation.isGrantedAndEnabled();
+        if (!granted) return;
       }
-    });
+      await _location.enableBackgroundMode(enable: enable);
+    } catch (_) {
+      // Background location mode is optional and must never throw when
+      // Location Services are disabled or only "When In Use" is granted.
+    }
   }
 
   LevelModel? _levelModel;

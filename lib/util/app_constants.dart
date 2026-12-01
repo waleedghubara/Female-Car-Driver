@@ -43,6 +43,7 @@ class AppConstants {
   static const String tripOverView = '/api/driver/ride/overview';
   static const String paymentUri = '/api/driver/ride/payment';
   static const String searchLocationUri = '/api/customer/config/place-api-autocomplete';
+  static const String placeDetailsUri = '/api/customer/config/place-api-details';
   static const String createChannel = '/api/driver/chat/create-channel';
   static const String channelList = '/api/driver/chat/channel-list';
   static const String conversationList = '/api/driver/chat/conversation';
@@ -149,6 +150,9 @@ class AppConstants {
   static const String localization = 'X-Localization';
   static const String topic = 'notify';
   static const String zoneId = 'zoneId';
+  static const String manualLocationLat = 'manual_location_lat';
+  static const String manualLocationLng = 'manual_location_lng';
+  static const String manualLocationAddress = 'manual_location_address';
   static const String lastRefund = 'refund';
 
   static List<LanguageModel> languages = [

@@ -3,8 +3,10 @@ import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
 import 'package:latlong2/latlong.dart';
+import 'package:ride_sharing_user_app/helper/safe_location.dart';
 
 /// OpenStreetMap map (no API key) that draws the driving route between
 /// [from] and [to] and shows its distance.
@@ -119,18 +121,27 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
     if (_locating) return;
     setState(() => _locating = true);
     try {
-      Position? p;
-      try {
-        p = await Geolocator.getCurrentPosition(
-          locationSettings: const LocationSettings(accuracy: LocationAccuracy.high, timeLimit: Duration(seconds: 8)),
-        );
-      } catch (_) {
-        p = await Geolocator.getLastKnownPosition();
+      final LocationAccessStatus status = await SafeLocation.requestPermission();
+      if (status != LocationAccessStatus.granted) {
+        if (mounted) {
+          ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+            SnackBar(content: Text('location_not_available'.tr)),
+          );
+        }
+        return;
       }
+      final Position? p = await SafeLocation.currentPosition(
+        accuracy: LocationAccuracy.high,
+        timeLimit: const Duration(seconds: 8),
+      );
       if (p != null && mounted) {
         final me = LatLng(p.latitude, p.longitude);
         setState(() => _me = me);
         _mapController.move(me, 16);
+      } else if (mounted) {
+        ScaffoldMessenger.maybeOf(context)?.showSnackBar(
+          SnackBar(content: Text('location_not_available'.tr)),
+        );
       }
     } catch (_) {
     } finally {

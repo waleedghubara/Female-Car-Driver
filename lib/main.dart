@@ -126,19 +126,19 @@ class MyApp extends StatelessWidget {
                               child!,
                               if (rideController.notSplashRoute) ...[
                                 if (!(Get.find<SplashController>()
-                                                .config!
-                                                .maintenanceMode !=
+                                                .config
+                                                ?.maintenanceMode !=
                                             null &&
                                         Get.find<SplashController>()
-                                                .config!
-                                                .maintenanceMode!
-                                                .maintenanceStatus ==
+                                                .config
+                                                ?.maintenanceMode
+                                                ?.maintenanceStatus ==
                                             1 &&
                                         Get.find<SplashController>()
-                                                .config!
-                                                .maintenanceMode!
-                                                .selectedMaintenanceSystem!
-                                                .driverApp ==
+                                                .config
+                                                ?.maintenanceMode
+                                                ?.selectedMaintenanceSystem
+                                                ?.driverApp ==
                                             1) ||
                                     Get.find<SplashController>()
                                         .haveOngoingRides()) ...[

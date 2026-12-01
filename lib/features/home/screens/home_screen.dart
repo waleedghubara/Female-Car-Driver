@@ -5,6 +5,8 @@ import 'package:ride_sharing_user_app/features/home/screens/ride_list_screen.dar
 import 'package:ride_sharing_user_app/features/home/widgets/home_bottom_sheet_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/home_referral_view_widget.dart';
 import 'package:ride_sharing_user_app/features/home/widgets/refund_alert_bottomsheet.dart';
+import 'package:ride_sharing_user_app/features/location/controllers/location_controller.dart';
+import 'package:ride_sharing_user_app/features/location/screens/manual_location_picker_screen.dart';
 import 'package:ride_sharing_user_app/features/notification/widgets/notification_shimmer_widget.dart';
 import 'package:ride_sharing_user_app/features/out_of_zone/controllers/out_of_zone_controller.dart';
 import 'package:ride_sharing_user_app/features/out_of_zone/screens/out_of_zone_map_screen.dart';
@@ -13,6 +15,7 @@ import 'package:ride_sharing_user_app/features/profile/screens/profile_screen.da
 import 'package:ride_sharing_user_app/features/splash/controllers/splash_controller.dart';
 import 'package:ride_sharing_user_app/features/wallet/widgets/cash_in_hand_warning_widget.dart';
 import 'package:ride_sharing_user_app/helper/home_screen_helper.dart';
+import 'package:ride_sharing_user_app/helper/safe_location.dart';
 import 'package:ride_sharing_user_app/localization/localization_controller.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
 import 'package:ride_sharing_user_app/util/images.dart';
@@ -97,6 +100,7 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> loadData() async{
     final RideController rideController = Get.find<RideController>();
 
+    Get.find<LocationController>().refreshLocationStatus();
     Get.find<ProfileController>().getCategoryList(1);
     Get.find<ProfileController>().getProfileInfo();
     Get.find<ProfileController>().getDailyLog();
@@ -197,6 +201,74 @@ class _HomeScreenState extends State<HomeScreen> {
 
                   if(profileController.profileInfo?.vehicle == null)
                     const AddYourVehicleWidget(),
+
+                  GetBuilder<LocationController>(builder: (locationController) {
+                    if (locationController.accessStatus == LocationAccessStatus.granted) {
+                      return const SizedBox.shrink();
+                    }
+                    final bool hasManual = locationController.hasManualLocation;
+                    return InkWell(
+                      key: const Key('home_manual_location_card'),
+                      onTap: () => Get.to(() => const ManualLocationPickerScreen(navigateToDashboard: false)),
+                      child: Container(
+                        padding: const EdgeInsets.all(Dimensions.paddingSizeSmall),
+                        margin: const EdgeInsets.symmetric(
+                          vertical: Dimensions.paddingSizeExtraSmall,
+                          horizontal: Dimensions.paddingSizeDefault,
+                        ),
+                        decoration: BoxDecoration(
+                          borderRadius: BorderRadius.circular(Dimensions.radiusDefault),
+                          color: Theme.of(context).primaryColor.withValues(alpha: 0.08),
+                          border: Border.all(
+                            color: Theme.of(context).primaryColor.withValues(alpha: 0.25),
+                            width: 0.8,
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              hasManual ? Icons.edit_location_alt_outlined : Icons.location_off_outlined,
+                              size: 22,
+                              color: Theme.of(context).primaryColor,
+                            ),
+                            const SizedBox(width: Dimensions.paddingSizeSmall),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text(
+                                    hasManual
+                                        ? 'manual_location_active'.tr
+                                        : 'location_services_optional_banner_title'.tr,
+                                    style: textBold.copyWith(fontSize: Dimensions.fontSizeSmall),
+                                  ),
+                                  Text(
+                                    hasManual && locationController.manualAddress.isNotEmpty
+                                        ? locationController.manualAddress
+                                        : 'gps_off_select_location_banner'.tr,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textRegular.copyWith(
+                                      fontSize: Dimensions.fontSizeExtraSmall,
+                                      color: Theme.of(context).hintColor,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: Dimensions.paddingSizeExtraSmall),
+                            Text(
+                              hasManual ? 'change'.tr : 'set_location'.tr,
+                              style: textSemiBold.copyWith(
+                                fontSize: Dimensions.fontSizeExtraSmall,
+                                color: Theme.of(context).primaryColor,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }),
 
 
                   GetBuilder<OutOfZoneController>(builder: (outOfZoneController){
