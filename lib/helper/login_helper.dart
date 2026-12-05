@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:get/get.dart';
 import 'package:ride_sharing_user_app/features/auth/controllers/auth_controller.dart';
@@ -32,6 +33,10 @@ class LoginHelper {
 
     Future.delayed(const Duration(milliseconds: 800), () async {
       if (Get.find<AuthController>().isLoggedIn()) {
+        // Ensure returning drivers also have full notification access requested,
+        // a synced FCM token, and an active onTokenRefresh listener.
+        unawaited(Get.find<AuthController>().updateToken());
+
         // Load service zones without ever prompting for Location Services or
         // blocking app launch.
         Get.find<OutOfZoneController>().getZoneList();

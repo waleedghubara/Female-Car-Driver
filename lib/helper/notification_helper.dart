@@ -1,7 +1,9 @@
 import 'dart:async';
 import 'dart:io';
 import 'package:audioplayers/audioplayers.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
+import 'package:ride_sharing_user_app/firebase_options.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
@@ -639,15 +641,48 @@ class NotificationHelper {
 
 @pragma('vm:entry-point')
 Future<dynamic> myBackgroundMessageHandler(RemoteMessage remoteMessage) async {
+  try {
+    WidgetsFlutterBinding.ensureInitialized();
+    if (Firebase.apps.isEmpty) {
+      await Firebase.initializeApp(
+        options: DefaultFirebaseOptions.currentPlatform,
+      );
+    }
+  } catch (_) {}
   customPrint('onBackground: ${remoteMessage.data}');
-  // var androidInitialize = new AndroidInitializationSettings('notification_icon');
-  // var iOSInitialize = new IOSInitializationSettings();
-  // var initializationsSettings = new InitializationSettings(android: androidInitialize, iOS: iOSInitialize);
-  // FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin = FlutterLocalNotificationsPlugin();
-  // flutterLocalNotificationsPlugin.initialize(initializationsSettings);
-  // NotificationHelper.showNotification(message, flutterLocalNotificationsPlugin, true);
+
+  // When the backend sends a data-only message (no OS `notification` payload)
+  // while the driver app is in the background or terminated, present a local
+  // notification so the driver still gets the alert and sound.
+  final bool hasDataText =
+      (remoteMessage.data['title']?.toString().isNotEmpty ?? false) ||
+          (remoteMessage.data['body']?.toString().isNotEmpty ?? false);
+  if (remoteMessage.notification == null && hasDataText) {
+    try {
+      final FlutterLocalNotificationsPlugin fln =
+          FlutterLocalNotificationsPlugin();
+      const AndroidInitializationSettings androidInitialize =
+          AndroidInitializationSettings('notification_icon');
+      const DarwinInitializationSettings iOSInitialize =
+          DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      );
+      const InitializationSettings initializationsSettings =
+          InitializationSettings(
+        android: androidInitialize,
+        iOS: iOSInitialize,
+      );
+      await fln.initialize(initializationsSettings);
+      await NotificationHelper.showNotification(remoteMessage, fln, true);
+    } catch (e) {
+      customPrint('onBackground local notification error: $e');
+    }
+  }
 }
 
+@pragma('vm:entry-point')
 Future<dynamic> myBackgroundMessageReceiver(NotificationResponse response) async {
   customPrint('onBackgroundClicked: ${response.payload}');
 }

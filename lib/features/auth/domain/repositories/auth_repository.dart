@@ -134,6 +134,22 @@ class AuthRepository implements AuthRepositoryInterface {
           }
         }
       } catch (_) {}
+    } else if (!GetPlatform.isWeb) {
+      try {
+        await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          announcement: false,
+          badge: true,
+          carPlay: false,
+          criticalAlert: false,
+          provisional: false,
+          sound: true,
+        );
+      } catch (_) {}
+      deviceToken = await _saveDeviceToken();
+      if (deviceToken != null && deviceToken!.isNotEmpty) {
+        await saveDeviceToken();
+      }
     } else {
       deviceToken = await _saveDeviceToken();
       await saveDeviceToken();
