@@ -176,6 +176,8 @@ class _OutOfZoneMapScreenState extends State<OutOfZoneMapScreen> {
               trafficEnabled: riderMapController.isTrafficEnable,
               indoorViewEnabled: true,
               mapToolbarEnabled: true,
+              myLocationEnabled: Get.find<LocationController>().accessStatus ==
+                  LocationAccessStatus.granted,
               myLocationButtonEnabled: true,
             ),
 

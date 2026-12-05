@@ -51,6 +51,11 @@ class _SignInScreenState extends State<SignInScreen> {
           .dialCode!;
     }
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (Get.isRegistered<LocationController>()) {
+        Get.find<LocationController>().requestInitialLocationIfNeeded();
+      }
+    });
   }
 
   @override

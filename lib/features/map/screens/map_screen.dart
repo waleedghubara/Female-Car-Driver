@@ -124,7 +124,19 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
         timeLimit: const Duration(seconds: 6),
       );
       if (!mounted || location == null) return;
+      final LatLng currentLatLng = LatLng(location.latitude, location.longitude);
       updateMarkerAndCircle(location, imageData);
+      if (Get.find<RiderMapController>().currentRideState == RideState.initial) {
+        Get.find<RiderMapController>().updateMarkerAndCircle(currentLatLng);
+        _mapController?.animateCamera(
+          CameraUpdate.newCameraPosition(
+            CameraPosition(
+              target: currentLatLng,
+              zoom: 16,
+            ),
+          ),
+        );
+      }
       if (_locationSubscription != null) {
         _locationSubscription!.cancel();
       }
@@ -132,15 +144,18 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
       _locationSubscription =
           SafeLocation.adapter.getPositionStream().listen(
         (newLocalData) {
-          if (_controller != null) {
+          final LatLng updatedLatLng =
+              LatLng(newLocalData.latitude, newLocalData.longitude);
+          updateMarkerAndCircle(newLocalData, imageData);
+          if (_controller != null &&
+              Get.find<RiderMapController>().currentRideState ==
+                  RideState.initial) {
             _controller!.moveCamera(CameraUpdate.newCameraPosition(
                 CameraPosition(
-                    bearing: 192.8334901395799,
-                    target:
-                        LatLng(newLocalData.latitude, newLocalData.longitude),
+                    bearing: newLocalData.heading >= 0 ? newLocalData.heading : 0,
+                    target: updatedLatLng,
                     tilt: 0,
                     zoom: 16)));
-            updateMarkerAndCircle(newLocalData, imageData);
           }
         },
         onError: (_) {
@@ -194,53 +209,89 @@ class _MapScreenState extends State<MapScreen> with WidgetsBindingObserver {
                                 ? 80
                                 : 20),
                       ),
-                      child: AppMap(
-                        style: Get.isDarkMode
-                            ? Get.find<ThemeController>().darkMap
-                            : Get.find<ThemeController>().lightMap,
-                        initialCameraPosition: CameraPosition(
-                          target: (rideController.tripDetail != null &&
-                                  rideController
-                                          .tripDetail!.pickupCoordinates !=
-                                      null)
-                              ? LatLng(
-                                  rideController.tripDetail!.pickupCoordinates!
-                                      .coordinates![1],
-                                  rideController.tripDetail!.pickupCoordinates!
-                                      .coordinates![0],
-                                )
-                              : Get.find<LocationController>().initialPosition,
-                          zoom: 16,
-                        ),
-                        onMapCreated: (AppMapController controller) async {
-                          riderMapController.mapController = controller;
-                          if (riderMapController.currentRideState.name !=
-                              'initial') {
-                            if (riderMapController.currentRideState.name ==
-                                    'accepted' ||
-                                riderMapController.currentRideState.name ==
-                                    AppConstants.ongoing) {
-                              Get.find<RideController>().remainingDistance(
-                                  Get.find<RideController>().tripDetail!.id!,
-                                  mapBound: true);
-                            } else {
-                              riderMapController
-                                  .getPickupToDestinationPolyline();
-                            }
+                      child: GetBuilder<LocationController>(
+                        builder: (locationController) {
+                          final Set<Marker> displayMarkers =
+                              Set<Marker>.of(riderMapController.markers);
+                          if (marker != null &&
+                              !displayMarkers
+                                  .any((m) => m.markerId == marker!.markerId)) {
+                            displayMarkers.add(marker!);
                           }
-                          _mapController = controller;
+                          final bool gpsGranted =
+                              locationController.accessStatus ==
+                                  LocationAccessStatus.granted;
+                          return AppMap(
+                            style: Get.isDarkMode
+                                ? Get.find<ThemeController>().darkMap
+                                : Get.find<ThemeController>().lightMap,
+                            initialCameraPosition: CameraPosition(
+                              target: (rideController.tripDetail != null &&
+                                      rideController
+                                              .tripDetail!.pickupCoordinates !=
+                                          null)
+                                  ? LatLng(
+                                      rideController.tripDetail!
+                                          .pickupCoordinates!.coordinates![1],
+                                      rideController.tripDetail!
+                                          .pickupCoordinates!.coordinates![0],
+                                    )
+                                  : locationController.initialPosition,
+                              zoom: 16,
+                            ),
+                            onMapCreated: (AppMapController controller) async {
+                              riderMapController.mapController = controller;
+                              _mapController = controller;
+                              _controller = controller;
+                              if (riderMapController.currentRideState.name !=
+                                  'initial') {
+                                if (riderMapController.currentRideState.name ==
+                                        'accepted' ||
+                                    riderMapController.currentRideState.name ==
+                                        AppConstants.ongoing) {
+                                  Get.find<RideController>().remainingDistance(
+                                      Get.find<RideController>()
+                                          .tripDetail!
+                                          .id!,
+                                      mapBound: true);
+                                } else {
+                                  riderMapController
+                                      .getPickupToDestinationPolyline();
+                                }
+                              } else {
+                                final LatLng? current =
+                                    locationController.activeCoordinates;
+                                if (current != null) {
+                                  riderMapController
+                                      .updateMarkerAndCircle(current);
+                                  await controller.moveCamera(
+                                    CameraUpdate.newCameraPosition(
+                                      CameraPosition(target: current, zoom: 16),
+                                    ),
+                                  );
+                                }
+                                await locationController.getCurrentLocation(
+                                  mapController: controller,
+                                  isAnimate: true,
+                                  requestPermission: false,
+                                );
+                              }
+                            },
+                            onCameraMove: (CameraPosition cameraPosition) {},
+                            onCameraIdle: () {},
+                            minMaxZoomPreference: const MinMaxZoomPreference(
+                                0, AppConstants.mapZoom),
+                            markers: displayMarkers,
+                            polylines: riderMapController.polylines,
+                            myLocationEnabled: gpsGranted,
+                            myLocationButtonEnabled: false,
+                            zoomControlsEnabled: false,
+                            compassEnabled: false,
+                            trafficEnabled: riderMapController.isTrafficEnable,
+                            indoorViewEnabled: true,
+                            mapToolbarEnabled: true,
+                          );
                         },
-                        onCameraMove: (CameraPosition cameraPosition) {},
-                        onCameraIdle: () {},
-                        minMaxZoomPreference:
-                            const MinMaxZoomPreference(0, AppConstants.mapZoom),
-                        markers: Set<Marker>.of(riderMapController.markers),
-                        polylines: riderMapController.polylines,
-                        zoomControlsEnabled: false,
-                        compassEnabled: false,
-                        trafficEnabled: riderMapController.isTrafficEnable,
-                        indoorViewEnabled: true,
-                        mapToolbarEnabled: true,
                       ),
                     ),
                     InkWell(

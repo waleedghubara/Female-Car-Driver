@@ -356,6 +356,36 @@ void main() {
       expect(controller.hasManualLocation, isTrue);
       expect(controller.activeCoordinates, const LatLng(30.06, 31.33));
     });
+
+    test('requestInitialLocationIfNeeded prompts once when services enabled, never when disabled', () async {
+      // Services disabled: never prompts.
+      adapter.serviceEnabled = false;
+      final disabledCtl = LocationController(locationServiceInterface: locService);
+      await disabledCtl.requestInitialLocationIfNeeded();
+      expect(adapter.requestCalls, 0);
+
+      // Services enabled + denied: prompts once and fetches live GPS if granted.
+      adapter.serviceEnabled = true;
+      adapter.currentPermission = LocationPermission.denied;
+      adapter.requestResult = LocationPermission.whileInUse;
+      adapter.positionToReturn = _pos(30.07, 31.28);
+
+      final enabledCtl = LocationController(locationServiceInterface: locService);
+      await enabledCtl.requestInitialLocationIfNeeded();
+      expect(adapter.requestCalls, 1);
+      expect(enabledCtl.accessStatus, LocationAccessStatus.granted);
+      expect(enabledCtl.activeCoordinates?.latitude, closeTo(30.07, 0.0001));
+      expect(enabledCtl.activeCoordinates?.longitude, closeTo(31.28, 0.0001));
+
+      // If user denies on first prompt, calling again in the same session does not nag.
+      adapter.requestCalls = 0;
+      adapter.currentPermission = LocationPermission.denied;
+      adapter.requestResult = LocationPermission.denied;
+      final deniedCtl = LocationController(locationServiceInterface: locService);
+      await deniedCtl.requestInitialLocationIfNeeded();
+      await deniedCtl.requestInitialLocationIfNeeded();
+      expect(adapter.requestCalls, 1);
+    });
   });
 
   group('OutOfZoneController without GPS', () {

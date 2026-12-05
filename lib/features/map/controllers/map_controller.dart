@@ -293,19 +293,33 @@ class RiderMapController extends GetxController implements GetxService {
     }
 
 
-    if(polylineCoordinateList.isNotEmpty) {
-
+    if (polylineCoordinateList.isNotEmpty) {
       markers.add(Marker(
         markerId: const MarkerId("home"),
         position: latLong ?? polylineCoordinateList.first,
-        rotation: _calculateBearing(polylineCoordinateList.first, polylineCoordinateList.length > 1 ?  polylineCoordinateList[1] : polylineCoordinateList.last),
+        rotation: _calculateBearing(
+          polylineCoordinateList.first,
+          polylineCoordinateList.length > 1
+              ? polylineCoordinateList[1]
+              : polylineCoordinateList.last,
+        ),
         draggable: false,
         zIndexInt: 2,
         flat: true,
         anchor: const Offset(0.5, 0.5),
         icon: BitmapDescriptor.bytes(car),
       ));
-
+    } else if (latLong != null) {
+      markers.add(Marker(
+        markerId: const MarkerId("home"),
+        position: latLong,
+        rotation: 0,
+        draggable: false,
+        zIndexInt: 2,
+        flat: true,
+        anchor: const Offset(0.5, 0.5),
+        icon: BitmapDescriptor.bytes(car),
+      ));
     }
     update();
   }

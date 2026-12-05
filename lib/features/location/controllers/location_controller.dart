@@ -55,6 +55,7 @@ class LocationController extends GetxController implements GetxService {
   String _address = '';
   bool _isLoading = false;
   bool _isSearching = false;
+  bool _hasRequestedInitialPermission = false;
   AppMapController? _mapController;
   LocationAccessStatus _accessStatus = LocationAccessStatus.denied;
 
@@ -158,6 +159,38 @@ class LocationController extends GetxController implements GetxService {
     return status;
   }
 
+  /// Prompts for standard "While Using" location permission ONCE per session
+  /// when Location Services are enabled and permission has not yet been
+  /// determined, then fetches the driver's live GPS location.
+  ///
+  /// Never prompts or blocks when Location Services are disabled or permission
+  /// was already deniedForever/restricted (Apple Guideline 5.1.5 safe).
+  Future<void> requestInitialLocationIfNeeded() async {
+    final LocationAccessStatus status = await refreshLocationStatus();
+    if (status == LocationAccessStatus.granted) {
+      await getCurrentLocation(
+        callZone: true,
+        isAnimate: true,
+        requestPermission: false,
+      );
+      return;
+    }
+    if (status == LocationAccessStatus.denied && !_hasRequestedInitialPermission) {
+      _hasRequestedInitialPermission = true;
+      final LocationAccessStatus afterRequest =
+          await SafeLocation.requestPermission();
+      _accessStatus = afterRequest;
+      update();
+      if (afterRequest == LocationAccessStatus.granted) {
+        await getCurrentLocation(
+          callZone: true,
+          isAnimate: true,
+          requestPermission: false,
+        );
+      }
+    }
+  }
+
   /// Checks (and optionally requests) location permission without ever
   /// blocking the user in a non-dismissible Settings dialog or demanding
   /// "Always" permission. Both `whileInUse` and `always` are accepted.
@@ -206,6 +239,18 @@ class LocationController extends GetxController implements GetxService {
       _position = livePosition;
       _initialPosition = LatLng(livePosition.latitude, livePosition.longitude);
 
+      final AppMapController? targetController = mapController ?? _mapController;
+      if (isAnimate && targetController != null) {
+        await targetController.animateCamera(
+          CameraUpdate.newCameraPosition(
+            CameraPosition(
+              target: _initialPosition,
+              zoom: 16,
+            ),
+          ),
+        );
+      }
+
       if (Get.isRegistered<RiderMapController>()) {
         Get.find<RiderMapController>()
             .updateMarkerAndCircle(_initialPosition);
@@ -243,7 +288,7 @@ class LocationController extends GetxController implements GetxService {
           if (mapController != null) {
             mapController.moveCamera(CameraUpdate.newCameraPosition(
               CameraPosition(
-                bearing: 192.8334901395799,
+                bearing: newLocalData.heading >= 0 ? newLocalData.heading : 0,
                 target: _initialPosition,
                 tilt: 0,
                 zoom: 16,

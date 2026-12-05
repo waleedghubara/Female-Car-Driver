@@ -102,7 +102,7 @@ class _HomeScreenState extends State<HomeScreen> {
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (Get.isRegistered<LocationController>()) {
-        Get.find<LocationController>().refreshLocationStatus();
+        Get.find<LocationController>().requestInitialLocationIfNeeded();
       }
     });
     Get.find<ProfileController>().getCategoryList(1);
