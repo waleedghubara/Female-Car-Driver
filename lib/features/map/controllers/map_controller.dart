@@ -3,7 +3,6 @@ import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:ui' as ui;
 import 'dart:collection';
-import 'package:custom_map_markers/custom_map_markers.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -41,8 +40,6 @@ class RiderMapController extends GetxController implements GetxService {
 
 
   Set<Marker> markers = HashSet<Marker>();
-  final List<MarkerData> _customMarkers = [];
-  List<MarkerData> get customMarkers => _customMarkers;
   Set<Polyline> polylines = {};
   List<LatLng> polylineCoordinateList = [];
 

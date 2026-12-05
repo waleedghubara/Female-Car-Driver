@@ -75,41 +75,97 @@ class AuthRepository implements AuthRepositoryInterface {
 
 
 
+  static bool _tokenRefreshListenerBound = false;
   String? deviceToken;
+
+  Future<void> _waitForApnsTokenOnIos() async {
+    if (!GetPlatform.isIOS || GetPlatform.isWeb) return;
+    for (int i = 0; i < 10; i++) {
+      try {
+        final String? apns = await FirebaseMessaging.instance.getAPNSToken();
+        if (apns != null && apns.isNotEmpty) return;
+      } catch (_) {
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 500));
+    }
+  }
+
+  void _bindTokenRefreshListener() {
+    if (_tokenRefreshListenerBound || GetPlatform.isWeb) return;
+    _tokenRefreshListenerBound = true;
+    FirebaseMessaging.instance.onTokenRefresh.listen((String newToken) async {
+      if (newToken.isEmpty) return;
+      deviceToken = newToken;
+      await saveDeviceToken();
+      if ((sharedPreferences.getString(AppConstants.token) ?? '').isEmpty) {
+        return;
+      }
+      try {
+        await apiClient.postData(
+            AppConstants.fcmTokenUpdate, {"_method": "put", "fcm_token": newToken});
+      } catch (_) {}
+    });
+  }
+
   @override
   Future<Response?> updateToken() async {
     if (GetPlatform.isIOS) {
-      FirebaseMessaging.instance.setForegroundNotificationPresentationOptions(alert: true, badge: true, sound: true);
-      NotificationSettings settings = await FirebaseMessaging.instance.requestPermission(
-        alert: true, announcement: false, badge: true, carPlay: false,
-        criticalAlert: false, provisional: false, sound: true,
-      );
-      if(settings.authorizationStatus == AuthorizationStatus.authorized) {
-        deviceToken = await _saveDeviceToken();
-      }
-    }else {
+      try {
+        await FirebaseMessaging.instance
+            .setForegroundNotificationPresentationOptions(
+                alert: true, badge: true, sound: true);
+        NotificationSettings settings =
+            await FirebaseMessaging.instance.requestPermission(
+          alert: true,
+          announcement: false,
+          badge: true,
+          carPlay: false,
+          criticalAlert: false,
+          provisional: false,
+          sound: true,
+        );
+        if (settings.authorizationStatus == AuthorizationStatus.authorized ||
+            settings.authorizationStatus == AuthorizationStatus.provisional) {
+          await _waitForApnsTokenOnIos();
+          deviceToken = await _saveDeviceToken();
+          if (deviceToken != null && deviceToken!.isNotEmpty) {
+            await saveDeviceToken();
+          }
+        }
+      } catch (_) {}
+    } else {
       deviceToken = await _saveDeviceToken();
-      saveDeviceToken();
+      await saveDeviceToken();
     }
-    if(!GetPlatform.isWeb){
-      FirebaseMessaging.instance.subscribeToTopic(AppConstants.topic);
+
+    _bindTokenRefreshListener();
+
+    if (!GetPlatform.isWeb) {
+      try {
+        await FirebaseMessaging.instance.subscribeToTopic(AppConstants.topic);
+      } catch (_) {}
     }
-    return await apiClient.postData(AppConstants.fcmTokenUpdate, {"_method": "put", "fcm_token": deviceToken});
+    if (deviceToken == null || deviceToken!.isEmpty || deviceToken == '@') {
+      return const Response(statusCode: 200);
+    }
+    return await apiClient.postData(
+        AppConstants.fcmTokenUpdate, {"_method": "put", "fcm_token": deviceToken});
   }
 
   Future<String?> _saveDeviceToken() async {
-    String? deviceToken = '@';
+    String? token;
     try {
-      deviceToken = await FirebaseMessaging.instance.getToken();
-    }catch(e) {
-      debugPrint('');
-    }
-    if (deviceToken != null) {
+      token = await FirebaseMessaging.instance.getToken();
+    } catch (e) {
       if (kDebugMode) {
-        print('--------Device Token---------- $deviceToken');
+        debugPrint('FCM getToken error: $e');
       }
     }
-    return deviceToken;
+    if (token != null && kDebugMode) {
+      debugPrint('--------Device Token---------- $token');
+    }
+    return token;
   }
 
   @override

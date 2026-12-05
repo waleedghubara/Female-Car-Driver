@@ -15,6 +15,12 @@ if (keystorePropertiesFile.exists()) {
     keystoreProperties.load(FileInputStream(keystorePropertiesFile))
 }
 
+val localProperties = Properties()
+val localPropertiesFile = rootProject.file("local.properties")
+if (localPropertiesFile.exists()) {
+    localProperties.load(FileInputStream(localPropertiesFile))
+}
+
 
 android {
     namespace = "com.femalecardriver.eon"
@@ -37,6 +43,9 @@ android {
         targetSdk = 36
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+        manifestPlaceholders["MAPS_API_KEY"] = (localProperties["MAPS_API_KEY"] as String?)
+            ?: System.getenv("GMS_API_KEY")
+            ?: "AIzaSyDMQBlAumuf5nV0Rgtrvqm0hlRkLtnpP2I"
     }
 
     signingConfigs {

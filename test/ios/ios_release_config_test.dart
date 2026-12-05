@@ -362,10 +362,20 @@ void main() {
       expect(infoPlist.contains('com.googleusercontent.apps.76471554747'), isFalse);
     });
 
-    test('no stale Firebase plist copies or unused Maps key files are left in ios/', () {
+    test('no stale Firebase plist copies are left in ios/', () {
       expect(File('ios/GoogleService-Info.plist.old').existsSync(), isFalse);
       expect(File('ios/Runner/GoogleService-Info.plist.old').existsSync(), isFalse);
-      expect(File('ios/Flutter/MapsKeys.xcconfig.example').existsSync(), isFalse);
+    });
+
+    test('Google Maps is enabled (and OpenStreetMap/flutter_map removed)', () {
+      expect(pubspec.contains(RegExp(r'^\s+google_maps_flutter:', multiLine: true)), isTrue);
+      expect(pubspec.contains(RegExp(r'^\s+flutter_map:', multiLine: true)), isFalse);
+      expect(appDelegate.contains('import GoogleMaps'), isTrue);
+      expect(appDelegate.contains('GMSServices.provideAPIKey'), isTrue);
+      expect(infoPlist.contains('<key>GMSApiKey</key>'), isTrue);
+      expect(infoPlist.contains(r'$(GMS_API_KEY)'), isTrue);
+      expect(read('ios/Flutter/Debug.xcconfig').contains('MapsKeys.xcconfig'), isTrue);
+      expect(read('ios/Flutter/Release.xcconfig').contains('MapsKeys.xcconfig'), isTrue);
     });
 
     test('release entitlements use the production APNs environment', () {

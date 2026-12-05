@@ -42,9 +42,13 @@ import 'package:ride_sharing_user_app/features/trip/screens/review_this_customer
 class NotificationHelper {
   static Future<void> initialize(FlutterLocalNotificationsPlugin flutterLocalNotificationsPlugin) async {
     AndroidInitializationSettings androidInitialize = const AndroidInitializationSettings('notification_icon');
-    var iOSInitialize = const DarwinInitializationSettings();
+    var iOSInitialize = const DarwinInitializationSettings(
+      requestAlertPermission: false,
+      requestBadgePermission: false,
+      requestSoundPermission: false,
+    );
     var initializationsSettings = InitializationSettings(android: androidInitialize, iOS: iOSInitialize);
-    flutterLocalNotificationsPlugin.initialize(
+    await flutterLocalNotificationsPlugin.initialize(
       initializationsSettings,
       onDidReceiveNotificationResponse: (NotificationResponse response) async {
         if (kDebugMode) {
@@ -68,9 +72,24 @@ class NotificationHelper {
       onDidReceiveBackgroundNotificationResponse: myBackgroundMessageReceiver,
     );
 
+    if (!GetPlatform.isWeb && Platform.isIOS) {
+      try {
+        await FirebaseMessaging.instance
+            .setForegroundNotificationPresentationOptions(
+          alert: true,
+          badge: true,
+          sound: true,
+        );
+      } catch (_) {}
+    }
+
     FirebaseMessaging.onMessage.listen((RemoteMessage message) {
       AndroidInitializationSettings androidInitialize = const AndroidInitializationSettings('notification_icon');
-      var iOSInitialize = const DarwinInitializationSettings();
+      var iOSInitialize = const DarwinInitializationSettings(
+        requestAlertPermission: false,
+        requestBadgePermission: false,
+        requestSoundPermission: false,
+      );
       var initializationsSettings = InitializationSettings(android: androidInitialize, iOS: iOSInitialize);
       flutterLocalNotificationsPlugin.initialize(
         initializationsSettings,
@@ -90,9 +109,9 @@ class NotificationHelper {
 
 
       /// check maintenance mode
-      if(!(Get.find<SplashController>().config!.maintenanceMode != null &&
-          Get.find<SplashController>().config!.maintenanceMode!.maintenanceStatus == 1 &&
-          Get.find<SplashController>().config!.maintenanceMode!.selectedMaintenanceSystem!.driverApp == 1) || Get.find<SplashController>().haveOngoingRides()){
+      if(!(Get.find<SplashController>().config?.maintenanceMode != null &&
+          Get.find<SplashController>().config?.maintenanceMode?.maintenanceStatus == 1 &&
+          Get.find<SplashController>().config?.maintenanceMode?.selectedMaintenanceSystem?.driverApp == 1) || Get.find<SplashController>().haveOngoingRides()){
 
         ///Check webSocket connection
         if (Get.find<SplashController>().pusherConnectionStatus == null || Get.find<SplashController>().pusherConnectionStatus == 'Disconnected') {
@@ -278,15 +297,34 @@ class NotificationHelper {
     });
   }
 
+  static const DarwinNotificationDetails _iosNotificationDetails =
+      DarwinNotificationDetails(
+    presentAlert: true,
+    presentBadge: true,
+    presentSound: true,
+    presentBanner: true,
+    presentList: true,
+  );
+
   static Future<void> showNotification(RemoteMessage message, FlutterLocalNotificationsPlugin fln, bool data) async {
-    String title = message.data['title'];
-    String body = message.data['body'];
-    String? orderID = message.data['order_id'];
-    String? image = (message.data['image'] != null && message.data['image'].isNotEmpty) ?
-    message.data['image'].startsWith('http') ?
-    message.data['image'] :
-    '${AppConstants.baseUrl}/storage/app/public/notification/${message.data['image']}' :
-    null;
+    // On iOS, messages with a `notification` block are already presented
+    // natively via setForegroundNotificationPresentationOptions.
+    if (!GetPlatform.isWeb && Platform.isIOS && message.notification != null) {
+      return;
+    }
+    final String title =
+        (message.data['title'] ?? message.notification?.title ?? '').toString();
+    final String body =
+        (message.data['body'] ?? message.notification?.body ?? '').toString();
+    if (title.isEmpty && body.isEmpty) return;
+
+    final String? orderID = message.data['order_id']?.toString();
+    final String rawImage = (message.data['image'] ?? '').toString();
+    final String? image = rawImage.isNotEmpty
+        ? rawImage.startsWith('http')
+            ? rawImage
+            : '${AppConstants.baseUrl}/storage/app/public/notification/$rawImage'
+        : null;
 
     try {
       await showBigPictureNotificationHiddenLargeIcon(title, body, orderID, image, fln);
@@ -305,7 +343,10 @@ class NotificationHelper {
       priority: Priority.max,
       sound: RawResourceAndroidNotificationSound('notification'),
     );
-    const NotificationDetails platformChannelSpecifics = NotificationDetails(android: androidPlatformChannelSpecifics);
+    const NotificationDetails platformChannelSpecifics = NotificationDetails(
+      android: androidPlatformChannelSpecifics,
+      iOS: _iosNotificationDetails,
+    );
     await fln.show(0, title, body, platformChannelSpecifics, payload: action);
   }
 
@@ -325,7 +366,10 @@ class NotificationHelper {
       playSound: true,
       sound: const RawResourceAndroidNotificationSound('notification'),
     );
-    NotificationDetails platformChannelSpecifics = NotificationDetails(android: androidPlatformChannelSpecifics);
+    NotificationDetails platformChannelSpecifics = NotificationDetails(
+      android: androidPlatformChannelSpecifics,
+      iOS: _iosNotificationDetails,
+    );
     await fln.show(0, title, body, platformChannelSpecifics, payload: action);
   }
 
@@ -366,7 +410,10 @@ class NotificationHelper {
       styleInformation: largeIconPath != null ? bigPictureStyleInformation : bigTextStyleInformation,
       sound: const RawResourceAndroidNotificationSound('notification'),
     );
-    final NotificationDetails platformChannelSpecifics = NotificationDetails(android: androidPlatformChannelSpecifics);
+    final NotificationDetails platformChannelSpecifics = NotificationDetails(
+      android: androidPlatformChannelSpecifics,
+      iOS: _iosNotificationDetails,
+    );
     await fln.show(0, title, body, platformChannelSpecifics, payload: orderID);
   }
 

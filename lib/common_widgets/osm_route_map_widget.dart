@@ -1,20 +1,15 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
-import 'package:flutter_map/flutter_map.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:get/get.dart';
 import 'package:http/http.dart' as http;
-import 'package:latlong2/latlong.dart';
 import 'package:ride_sharing_user_app/helper/safe_location.dart';
+import 'package:ride_sharing_user_app/map/app_map.dart';
 
-/// OpenStreetMap map (no API key) that draws the driving route between
-/// [from] and [to] and shows its distance.
-///
-/// The route comes from the public OSRM demo server. If it can't be reached
-/// (offline / rate limited) a straight line is drawn instead, so the map never
-/// stays empty. For heavy production traffic point [routingBaseUrl] to your own
-/// OSRM / GraphHopper / OpenRouteService instance.
+/// Google Maps widget that draws the driving route between [from] and [to]
+/// and shows its distance.
 class OsmRouteMap extends StatefulWidget {
   final LatLng from;
   final LatLng to;
@@ -45,7 +40,7 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
   bool _loading = true;
   bool _approximate = false;
   bool _routeFound = false;
-  final MapController _mapController = MapController();
+  AppMapController? _mapController;
   LatLng? _me;
   bool _locating = false;
 
@@ -67,7 +62,8 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
     setState(() => _loading = true);
     final from = widget.from, to = widget.to;
     List<LatLng> points = const [];
-    double distance = Geolocator.distanceBetween(from.latitude, from.longitude, to.latitude, to.longitude);
+    double distance = Geolocator.distanceBetween(
+        from.latitude, from.longitude, to.latitude, to.longitude);
     bool approximate = true;
     try {
       final uri = Uri.parse(
@@ -91,7 +87,7 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
         }
       }
     } catch (_) {
-      // keep the straight-line fallback
+      // keep the fallback distance
     }
     if (!mounted) return;
     setState(() {
@@ -104,16 +100,38 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
     _fitToRoute();
   }
 
+  LatLngBounds _boundsForPoints(List<LatLng> pts) {
+    double minLat = pts.first.latitude;
+    double maxLat = pts.first.latitude;
+    double minLng = pts.first.longitude;
+    double maxLng = pts.first.longitude;
+    for (final p in pts) {
+      minLat = math.min(minLat, p.latitude);
+      maxLat = math.max(maxLat, p.latitude);
+      minLng = math.min(minLng, p.longitude);
+      maxLng = math.max(maxLng, p.longitude);
+    }
+    if ((maxLat - minLat).abs() < 0.0005) {
+      minLat -= 0.001;
+      maxLat += 0.001;
+    }
+    if ((maxLng - minLng).abs() < 0.0005) {
+      minLng -= 0.001;
+      maxLng += 0.001;
+    }
+    return LatLngBounds(
+      southwest: LatLng(minLat, minLng),
+      northeast: LatLng(maxLat, maxLng),
+    );
+  }
+
   void _fitToRoute() {
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      try {
-        _mapController.fitCamera(CameraFit.bounds(
-          bounds: LatLngBounds.fromPoints(_route.isEmpty ? [widget.from, widget.to] : _route),
-          padding: const EdgeInsets.all(44),
-          maxZoom: 17,
-        ));
-      } catch (_) {}
+      if (!mounted || _mapController == null) return;
+      final pts = _route.isEmpty ? [widget.from, widget.to] : _route;
+      _mapController!.animateCamera(
+        CameraUpdate.newLatLngBounds(_boundsForPoints(pts), 44),
+      );
     });
   }
 
@@ -137,7 +155,7 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
       if (p != null && mounted) {
         final me = LatLng(p.latitude, p.longitude);
         setState(() => _me = me);
-        _mapController.move(me, 16);
+        _mapController?.animateCamera(CameraUpdate.newLatLngZoom(me, 16));
       } else if (mounted) {
         ScaffoldMessenger.maybeOf(context)?.showSnackBar(
           SnackBar(content: Text('location_not_available'.tr)),
@@ -151,69 +169,63 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
 
   String _distanceText() {
     final m = _distanceMeters ?? 0;
-    final text = m >= 1000 ? '${(m / 1000).toStringAsFixed(2)} Km' : '${m.round()} m';
+    final text =
+        m >= 1000 ? '${(m / 1000).toStringAsFixed(2)} Km' : '${m.round()} m';
     return _approximate ? '≈ $text' : text;
   }
 
-  Widget _pin(Color color, IconData icon) => Icon(icon, color: color, size: 38);
-
   @override
   Widget build(BuildContext context) {
+    final center = LatLng(
+      (widget.from.latitude + widget.to.latitude) / 2,
+      (widget.from.longitude + widget.to.longitude) / 2,
+    );
+
+    final markers = <Marker>{
+      Marker(
+        markerId: const MarkerId('route_from'),
+        position: widget.from,
+        infoWindow: InfoWindow(title: widget.fromLabel),
+      ),
+      Marker(
+        markerId: const MarkerId('route_to'),
+        position: widget.to,
+        infoWindow: InfoWindow(title: widget.toLabel),
+      ),
+      if (_me != null)
+        Marker(
+          markerId: const MarkerId('route_me'),
+          position: _me!,
+        ),
+    };
+
+    final polylines = <Polyline>{
+      if (_routeFound)
+        Polyline(
+          polylineId: const PolylineId('route_line'),
+          points: _route,
+          width: 5,
+          color: widget.routeColor,
+        ),
+    };
+
     return ClipRRect(
       borderRadius: BorderRadius.circular(12),
       child: SizedBox(
         height: widget.height,
         child: Stack(children: [
-          FlutterMap(
-            mapController: _mapController,
-            options: MapOptions(
-              initialCameraFit: CameraFit.bounds(
-                bounds: LatLngBounds.fromPoints([widget.from, widget.to]),
-                padding: const EdgeInsets.all(44),
-                maxZoom: 17,
-              ),
-              interactionOptions: const InteractionOptions(flags: InteractiveFlag.all & ~InteractiveFlag.rotate),
-            ),
-            children: [
-              TileLayer(
-                urlTemplate: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
-                userAgentPackageName: 'com.femalecardriver.eon',
-              ),
-              // Only the real road route is drawn - never a straight line.
-              if (_routeFound)
-                PolylineLayer(polylines: [
-                  Polyline(
-                    points: _route,
-                    strokeWidth: 5,
-                    color: widget.routeColor,
-                    borderStrokeWidth: 1.5,
-                    borderColor: Colors.white,
-                  ),
-                ]),
-              MarkerLayer(markers: [
-                Marker(
-                  point: widget.from, width: 44, height: 44, alignment: Alignment.topCenter,
-                  child: _pin(Colors.blue.shade700, Icons.my_location),
-                ),
-                if (_me != null)
-                  Marker(
-                    point: _me!, width: 26, height: 26,
-                    child: Container(
-                      decoration: BoxDecoration(
-                        color: Colors.blue.shade600, shape: BoxShape.circle,
-                        border: Border.all(color: Colors.white, width: 3),
-                        boxShadow: const [BoxShadow(color: Colors.black38, blurRadius: 4)],
-                      ),
-                    ),
-                  ),
-                Marker(
-                  point: widget.to, width: 44, height: 44, alignment: Alignment.topCenter,
-                  child: _pin(Colors.red.shade700, Icons.location_on),
-                ),
-              ]),
-            ],
+          AppMap(
+            initialCameraPosition: CameraPosition(target: center, zoom: 13),
+            markers: markers,
+            polylines: polylines,
+            rotateGesturesEnabled: false,
+            zoomControlsEnabled: false,
+            myLocationButtonEnabled: false,
+            onMapCreated: (controller) {
+              _mapController = controller;
+              _fitToRoute();
+            },
           ),
-
           if (_loading)
             Positioned.fill(
               child: Container(
@@ -222,11 +234,13 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
                 child: const CircularProgressIndicator(),
               ),
             ),
-
           PositionedDirectional(
-            bottom: 10, end: 10,
+            bottom: 10,
+            end: 10,
             child: Material(
-              color: Colors.white, shape: const CircleBorder(), elevation: 3,
+              color: Colors.white,
+              shape: const CircleBorder(),
+              elevation: 3,
               child: InkWell(
                 key: const Key('osm_my_location_button'),
                 customBorder: const CircleBorder(),
@@ -234,23 +248,31 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
                 child: Padding(
                   padding: const EdgeInsets.all(10),
                   child: _locating
-                      ? const SizedBox(width: 22, height: 22, child: CircularProgressIndicator(strokeWidth: 2))
-                      : Icon(Icons.my_location, size: 22, color: widget.routeColor),
+                      ? const SizedBox(
+                          width: 22,
+                          height: 22,
+                          child: CircularProgressIndicator(strokeWidth: 2))
+                      : Icon(Icons.my_location,
+                          size: 22, color: widget.routeColor),
                 ),
               ),
             ),
           ),
-
           PositionedDirectional(
-            top: 8, start: 8, end: 8,
+            top: 8,
+            start: 8,
+            end: 8,
             child: Row(children: [
               Flexible(
                 child: Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
                   decoration: BoxDecoration(
                     color: Colors.white.withValues(alpha: 0.92),
                     borderRadius: BorderRadius.circular(20),
-                    boxShadow: const [BoxShadow(color: Colors.black26, blurRadius: 4)],
+                    boxShadow: const [
+                      BoxShadow(color: Colors.black26, blurRadius: 4)
+                    ],
                   ),
                   child: _loading
                       ? const SizedBox(width: 16, height: 16)
@@ -259,7 +281,9 @@ class _OsmRouteMapState extends State<OsmRouteMap> {
                           child: Text(
                             _distanceText(),
                             overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(fontWeight: FontWeight.w700, color: Colors.black87),
+                            style: const TextStyle(
+                                fontWeight: FontWeight.w700,
+                                color: Colors.black87),
                           ),
                         ),
                 ),

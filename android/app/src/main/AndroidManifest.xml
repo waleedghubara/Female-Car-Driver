@@ -36,6 +36,7 @@
     </queries>
 
    <application android:requestLegacyExternalStorage="true" android:label="Female Captain" android:name="${applicationName}" android:extractNativeLibs="true" android:icon="@mipmap/ic_launcher" android:allowBackup="false" android:fullBackupOnly="false">
+       <meta-data android:name="com.google.android.geo.API_KEY" android:value="${MAPS_API_KEY}"/>
        <meta-data android:name="com.google.android.gms.version" android:value="@integer/google_play_services_version"/>
        <!-- Necessary for apps that target Android 9.0 or higher -->
        <uses-library android:name="org.apache.http.legacy" android:required="false"/>

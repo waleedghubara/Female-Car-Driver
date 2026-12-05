@@ -6,7 +6,7 @@ import 'package:ride_sharing_user_app/features/ride/domain/models/trip_details_m
 import 'package:ride_sharing_user_app/helper/date_converter.dart';
 import 'package:ride_sharing_user_app/helper/display_helper.dart';
 import 'package:ride_sharing_user_app/helper/safe_location.dart';
-import 'package:latlong2/latlong.dart';
+import 'package:ride_sharing_user_app/map/app_map.dart';
 import 'package:ride_sharing_user_app/features/map/widgets/ride_route_preview_card.dart';
 import 'package:ride_sharing_user_app/helper/pickup_distance_helper.dart';
 import 'package:ride_sharing_user_app/util/dimensions.dart';
